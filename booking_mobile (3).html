@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1a1a2e">
+<title>Учёт броней</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
+body{background:#f2f4f7;color:#1c2331;padding-bottom:80px}
+header{background:#1a1a2e;color:#fff;padding:14px 16px;font-size:20px;font-weight:700;position:sticky;top:0;z-index:10}
+.page{display:none;padding:12px 12px 20px}
+.page.active{display:block}
+.card{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+h2{font-size:16px;margin-bottom:10px;color:#1a1a2e}
+h3{font-size:14px;margin:10px 0 6px;color:#3a3f52}
+label{display:block;font-size:12px;color:#667;margin:8px 0 3px}
+input,select,textarea{width:100%;padding:10px;border:1px solid #ccd2dd;border-radius:8px;font-size:16px;background:#fff}
+button{border:none;border-radius:8px;padding:10px 14px;font-size:15px;font-weight:600;cursor:pointer;background:#e6e9f0;color:#1a1a2e;margin:6px 6px 0 0}
+button.primary{background:#3b5bdb;color:#fff}
+button.danger{background:#e03131;color:#fff}
+button.ok{background:#2f9e44;color:#fff}
+button.small{padding:5px 10px;font-size:13px;margin:2px}
+.stats{display:flex;gap:8px;flex-wrap:wrap;font-size:13px;color:#444;margin-bottom:10px}
+.stats b{font-size:15px}
+.bk{border:1px solid #e3e6ee;border-radius:10px;padding:10px;margin-bottom:10px;font-size:14px}
+.bk.cancelled{opacity:.55;text-decoration:line-through}
+.bk .row{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.cal .dow{text-align:center;font-size:11px;color:#888;padding:4px 0}
+.day{aspect-ratio:1;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:13px;cursor:pointer;border:1px solid transparent}
+.day.free{background:#ebfbee;color:#2b8a3e;border-color:#c3ebfa}
+.day.part{background:#fff9db;color:#e67700;border-color:#ffe066}
+.day.full{background:#ffe3e3;color:#c92a2a;border-color:#ffc9c9}
+.day.out{color:#bbb}
+.day .nm{font-size:9px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.legend{font-size:12px;color:#666;margin-top:8px}
+.legend span{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+nav{position:fixed;bottom:0;left:0;right:0;background:#1a1a2e;display:flex;z-index:20;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;color:#aab;margin:0;padding:10px 2px;font-size:11px;font-weight:600;border-radius:0}
+nav button.active{color:#fff;background:#3b5bdb}
+nav .ic{display:block;font-size:18px}
+.msg{padding:9px 12px;border-radius:8px;margin:8px 0;font-size:13px;display:none}
+.msg.err{display:block;background:#ffe3e3;color:#c92a2a}
+.msg.ok{display:block;background:#ebfbee;color:#2b8a3e}
+details{margin-top:10px}
+details summary{font-size:13px;color:#3b5bdb;cursor:pointer}
+details ol{font-size:13px;color:#444;margin:8px 0 0 18px;line-height:1.5}
+.total{font-size:15px;font-weight:700;margin-top:6px}
+</style>
+</head>
+<body>
+<header>Учёт броней</header>
+
+<div class="page active" id="pg-list">
+  <div class="card"><h2>Брони</h2>
+  <div class="stats">Сумма броней: <b id="s-sum">0</b> ₽ · Предоплата: <b id="s-pre">0</b> ₽ · Остаток: <b id="s-rest">0</b> ₽</div>
+  <div id="bk-list"></div>
+  <button onclick="go('pg-new')" class="primary">+ Новая бронь</button>
+  <button onclick="downloadJSON()">Скачать копию JSON</button>
+  <button onclick="document.getElementById('imp-json').click()">Импорт JSON</button>
+  <button onclick="document.getElementById('imp-csv').click()">Импорт из Excel (CSV)</button>
+  <input type="file" id="imp-json" accept=".json" style="display:none" onchange="importJSON(this)">
+  <input type="file" id="imp-csv" accept=".csv" style="display:none" onchange="importCSV(this)">
+  </div>
+</div>
+
+<div class="page" id="pg-new">
+  <div class="card"><h2>Новая бронь</h2>
+  <label>Заезд</label><input type="date" id="f-in">
+  <label>Выезд</label><input type="date" id="f-out">
+  <label>Гость</label><input id="f-guest" placeholder="Имя">
+  <label>Телефон</label><input id="f-phone" placeholder="+7...">
+  <label>Источник</label><select id="f-src"><option>Прямая бронь</option><option>Авито</option><option>Сутки.ру</option><option>Другое</option></select>
+  <label>Сумма, ₽</label><input type="number" id="f-sum" inputmode="numeric">
+  <label>Предоплата, ₽</label><input type="number" id="f-pre" inputmode="numeric">
+  <label>Примечание</label><input id="f-note">
+  <button class="primary" onclick="addBooking()">Добавить бронь</button>
+  <p class="legend" style="margin-top:8px">Даты проверяются автоматически: занятое не сохранится. День выезда одного гостя может быть днём заезда следующего.</p>
+  <div class="msg" id="msg-new"></div>
+  </div>
+</div>
+
+<div class="page" id="pg-cal">
+  <div class="card"><h2>Проверить занятость</h2>
+  <div class="row" style="display:flex;gap:8px;align-items:center">
+    <button onclick="mShift(-1)">←</button>
+    <b id="cal-title" style="flex:1;text-align:center"></b>
+    <button onclick="mShift(1)">→</button>
+  </div>
+  <div class="cal" id="cal" style="margin-top:10px"></div>
+  <div class="legend"><span style="background:#ebfbee;border:1px solid #c3ebfa"></span>свободно
+  <span style="background:#fff9db;border:1px solid #ffe066"></span>занято частично
+  <span style="background:#ffe3e3;border:1px solid #ffc9c9"></span>занято полностью</div>
+  <p class="legend">Клик по дню — кто живёт и кнопка новой брони с этой даты.</p>
+  </div>
+</div>
+
+<div class="page" id="pg-exp">
+  <div class="card"><h2>Добавить расход</h2>
+  <label>Дата</label><input type="date" id="e-date">
+  <label>Категория</label><select id="e-cat"><option>Хозяйство</option><option>Коммунальные</option><option>Реклама</option><option>Ремонт</option><option>Зарплата</option><option>Другое</option></select>
+  <label>Сумма, ₽</label><input type="number" id="e-sum" inputmode="numeric">
+  <label>Примечание</label><input id="e-note">
+  <button class="primary" onclick="addExpense()">Добавить расход</button>
+  <div class="msg" id="msg-exp"></div>
+  </div>
+  <div class="card"><h2>Расходы</h2><div id="exp-list"></div>
+  <div class="total">Итого: <span id="exp-total">0</span> ₽</div></div>
+</div>
+
+<div class="page" id="pg-more">
+  <div class="card"><h2>Облако (Яндекс Диск)</h2>
+  <p class="legend">После любого изменения копия базы сама сохраняется на ваш Диск (папка Приложения → uchet_brony).</p>
+  <label>Токен доступа</label><input id="tok" placeholder="вставьте строку с access_token или сам токен">
+  <button class="primary" onclick="saveToken()">Сохранить токен</button>
+  <button onclick="uploadNow()">Выгрузить сейчас</button>
+  <button onclick="restoreFromCloud()">Восстановить из облака</button>
+  <div class="msg" id="msg-cloud"></div>
+  <div class="stats" id="cloud-state" style="margin-top:6px"></div>
+  <details><summary>Как получить токен (один раз)</summary>
+  <ol>
+  <li>Откройте oauth.yandex.ru → войдите → «Создать новое приложение».</li>
+  <li>В доступах отметьте ТОЛЬКО «Доступ к папке приложения на Диске» (cloud_api:disk.app_folder). Redirect URI: https://oauth.yandex.ru/verification_code</li>
+  <li>Создайте приложение, скопируйте его ID (ClientID).</li>
+  <li>Откройте oauth.yandex.ru/authorize?response_type=token&amp;client_id=ВАШ_ID</li>
+  <li>«Разрешить» → скопируйте ВСЮ адресную строку (там access_token=...) → вставьте сюда и сохраните.</li>
+  </ol>
+  </details>
+  </div>
+  <div class="card"><h2>Настройки</h2>
+  <label>Количество номеров (комнат)</label><input type="number" id="set-rooms" inputmode="numeric" min="1">
+  <button class="primary" onclick="saveRooms()">Сохранить</button>
+  <p class="legend">Если номеров больше одного, день, занятый не полностью, станет оранжевым.</p>
+  </div>
+  <div class="card"><h2>Данные</h2>
+  <button onclick="downloadJSON()">Скачать копию JSON</button>
+  <button onclick="document.getElementById('imp-json2').click()">Импорт JSON</button>
+  <button onclick="document.getElementById('imp-csv2').click()">Импорт из Excel (CSV)</button>
+  <button class="danger" onclick="clearAll()">Очистить все данные</button>
+  <input type="file" id="imp-json2" accept=".json" style="display:none" onchange="importJSON(this)">
+  <input type="file" id="imp-csv2" accept=".csv" style="display:none" onchange="importCSV(this)">
+  </div>
+</div>
+
+<div class="page" id="pg-day"><div class="card"><h2 id="day-title">—</h2><div id="day-info"></div>
+<button onclick="dayNewBooking()" class="primary">Новая бронь с этой даты</button> <button onclick="go('pg-cal')">Закрыть</button></div></div>
+
+<nav>
+<button class="active" data-p="pg-list" onclick="go('pg-list')"><span class="ic">&#128203;</span>Брони</button>
+<button data-p="pg-new" onclick="go('pg-new')"><span class="ic">&#10133;</span>Бронь</button>
+<button data-p="pg-cal" onclick="go('pg-cal')"><span class="ic">&#128197;</span>Календарь</button>
+<button data-p="pg-exp" onclick="go('pg-exp')"><span class="ic">&#128176;</span>Расходы</button>
+<button data-p="pg-more" onclick="go('pg-more')"><span class="ic">&#9881;</span>Ещё</button>
+</nav>
+
+<script>
+"use strict";
+var KEY="uchet_brony_v1", TOKKEY="uchet_brony_token";
+var data={bookings:[],expenses:[],rooms:1};
+var calM=new Date(); calM.setDate(1);
+var daySel=null, cloudTimer=null;
+
+function load(){try{var s=localStorage.getItem(KEY);if(s){var d=JSON.parse(s);if(d&&d.bookings)data=d;}}catch(e){}
+ try{var r=localStorage.getItem("uchet_rooms");if(r)data.rooms=parseInt(r)||1;
+ var t=localStorage.getItem(TOKKEY);if(t)document.getElementById("tok").value=t;}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(data));localStorage.setItem("uchet_rooms",String(data.rooms||1));}catch(e){}
+ scheduleCloud();}
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+function fmt(n){n=Number(n)||0;return n.toLocaleString("ru-RU");}
+function dstr(d){var p=function(x){return (x<10?"0":"")+x};return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate());}
+function addDays(s,n){var d=new Date(s+"T00:00:00");d.setDate(d.getDate()+n);return dstr(d);}
+function nights(a,b){return Math.round((new Date(b+"T00:00:00")-new Date(a+"T00:00:00"))/86400000);}
+
+function go(p){document.querySelectorAll(".page").forEach(function(x){x.classList.remove("active")});
+ document.getElementById(p).classList.add("active");
+ document.querySelectorAll("nav button").forEach(function(b){b.classList.toggle("active",b.getAttribute("data-p")===p)});
+ if(p==="pg-cal")renderCal(); if(p==="pg-exp")renderExp(); if(p==="pg-list")renderList();}
+
+/* ---------- занятость ---------- */
+function busyOn(day){ // массив активных броней на день
+ var res=[]; for(var i=0;i<data.bookings.length;i++){var b=data.bookings[i];
+  if(b.status==="cancelled")continue;
+  if(b.dateIn<=day && day<b.dateOut)res.push(b);} return res;}
+function dayState(day){var n=busyOn(day).length; if(n===0)return 0; if(n>=data.rooms)return 2; return 1;}
+
+/* ---------- брони ---------- */
+function overlaps(aIn,aOut,id){for(var i=0;i<data.bookings.length;i++){var b=data.bookings[i];
+ if(b.status==="cancelled"||b.id===id)continue;
+ if(aIn<b.dateOut && b.dateIn<aOut)return b;}return null;}
+
+function addBooking(){
+ var m=document.getElementById("msg-new");m.className="msg";
+ var iN=document.getElementById("f-in").value, o=document.getElementById("f-out").value;
+ if(!iN||!o){m.textContent="Укажите даты заезда и выезда.";m.className="msg err";return;}
+ if(o<=iN){m.textContent="Выезд должен быть позже заезда.";m.className="msg err";return;}
+ var ov=overlaps(iN,o,null);
+ if(ov){m.textContent="Даты заняты: "+(ov.guest||"гость")+" ("+ov.dateIn+" — "+ov.dateOut+").";m.className="msg err";return;}
+ var b={id:Date.now(),dateIn:iN,dateOut:o,guest:document.getElementById("f-guest").value.trim(),
+  phone:document.getElementById("f-phone").value.trim(),src:document.getElementById("f-src").value,
+  sum:Number(document.getElementById("f-sum").value)||0,pre:Number(document.getElementById("f-pre").value)||0,
+  note:document.getElementById("f-note").value.trim(),status:"confirmed"};
+ data.bookings.push(b);save();
+ ["f-in","f-out","f-guest","f-phone","f-sum","f-pre","f-note"].forEach(function(x){document.getElementById(x).value=""});
+ m.textContent="Бронь добавлена и подтверждена — даты заняты.";m.className="msg ok";
+ renderList();}
+
+function setStatus(id,st){for(var i=0;i<data.bookings.length;i++)if(data.bookings[i].id===id)data.bookings[i].status=st;save();renderList();}
+
+function renderList(){var L=document.getElementById("bk-list");L.innerHTML="";var s=0,p=0;
+ var bs=data.bookings.slice().sort(function(a,b){return a.dateIn<b.dateIn?-1:1});
+ for(var i=0;i<bs.length;i++){var b=bs[i];
+  if(b.status!=="cancelled"){s+=b.sum||0;p+=b.pre||0;}
+  var d=document.createElement("div");d.className="bk"+(b.status==="cancelled"?" cancelled":"");
+  var st=b.status==="cancelled"?'<button class="small primary" onclick="setStatus('+b.id+','confirmed')">Вернуть</button>'
+   :'<button class="small ok" onclick="setStatus('+b.id+','confirmed')">&#10003; Подтвердить</button>'+
+    '<button class="small danger" onclick="setStatus('+b.id+','cancelled')">&#10005; Отменить</button>';
+  d.innerHTML='<div class="row"><b>'+esc(b.guest||"Без имени")+'</b><span>'+(b.status==="cancelled"?"отменена":"активна")+'</span></div>'
+   +'<div>'+b.dateIn+' → '+b.dateOut+' ('+nights(b.dateIn,b.dateOut)+' н.)</div>'
+   +'<div>'+esc(b.src||"")+' · тел: '+esc(b.phone||"—")+'</div>'
+   +'<div>Сумма: '+fmt(b.sum)+' ₽ · Предоплата: '+fmt(b.pre)+' ₽ · Остаток: '+fmt((b.sum||0)-(b.pre||0))+' ₽</div>'
+   +(b.note?'<div>Примечание: '+esc(b.note)+'</div>':'')
+   +'<div class="row">'+st+'<button class="small" onclick="delBooking('+b.id+')">Удалить</button></div>';
+  L.appendChild(d);}
+ if(!bs.length)L.innerHTML='<p class="legend">Пока нет броней. Нажмите «+ Новая бронь».</p>';
+ document.getElementById("s-sum").textContent=fmt(s);
+ document.getElementById("s-pre").textContent=fmt(p);
+ document.getElementById("s-rest").textContent=fmt(s-p);}
+
+function delBooking(id){if(!confirm("Удалить бронь безвозвратно?"))return;
+ data.bookings=data.bookings.filter(function(b){return b.id!==id});save();renderList();}
+
+/* ---------- календарь ---------- */
+function mShift(n){calM.setMonth(calM.getMonth()+n);renderCal();}
+function renderCal(){var c=document.getElementById("cal");c.innerHTML="";
+ var y=calM.getFullYear(),mo=calM.getMonth();
+ var names=["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
+ document.getElementById("cal-title").textContent=names[mo]+" "+y;
+ ["Пн","Вт","Ср","Чт","Пт","Сб","Вс"].forEach(function(d){var x=document.createElement("div");x.className="dow";x.textContent=d;c.appendChild(x);});
+ var first=new Date(y,mo,1);var off=(first.getDay()+6)%7;
+ for(var i=0;i<off;i++)c.appendChild(document.createElement("div"));
+ var dim=new Date(y,mo+1,0).getDate();
+ for(var dd=1;dd<=dim;dd++){var ds=y+"-"+("0"+(mo+1)).slice(-2)+"-"+("0"+dd).slice(-2);
+  var st=dayState(ds),cl=st===0?"free":(st===1?"part":"full");
+  var el=document.createElement("div");el.className="day "+cl;
+  var occ=busyOn(ds);var nm=occ.length?esc(occ[0].guest||"—"):"";
+  el.innerHTML=dd+(nm?'<div class="nm">'+nm+'</div>':'');
+  el.setAttribute("data-d",ds);el.onclick=function(){showDay(this.getAttribute("data-d"))};
+  c.appendChild(el);}}
+
+function showDay(ds){daySel=ds;go('pg-day');
+ document.getElementById("day-title").textContent=ds;
+ var occ=busyOn(ds),box=document.getElementById("day-info");
+ if(!occ.length){box.innerHTML='<p class="legend">Свободно.</p>';return;}
+ var h="";for(var i=0;i<occ.length;i++){var b=occ[i];
+  h+='<div class="bk"><b>'+esc(b.guest||"Без имени")+'</b><div>'+b.dateIn+' → '+b.dateOut+'</div><div>тел: '+esc(b.phone||"—")+'</div></div>';}
+ box.innerHTML=h;}
+function dayNewBooking(){if(!daySel)return;go('pg-new');document.getElementById("f-in").value=daySel;
+ document.getElementById("f-out").value=addDays(daySel,1);}
+
+/* ---------- расходы ---------- */
+function addExpense(){var m=document.getElementById("msg-exp");m.className="msg";
+ var dt=document.getElementById("e-date").value;
+ if(!dt){m.textContent="Укажите дату.";m.className="msg err";return;}
+ data.expenses.push({id:Date.now(),date:dt,cat:document.getElementById("e-cat").value,
+  sum:Number(document.getElementById("e-sum").value)||0,note:document.getElementById("e-note").value.trim()});
+ save();["e-sum","e-note"].forEach(function(x){document.getElementById(x).value=""});
+ m.textContent="Расход добавлен.";m.className="msg ok";renderExp();}
+function renderExp(){var L=document.getElementById("exp-list");L.innerHTML="";var t=0;
+ var es=data.expenses.slice().sort(function(a,b){return a.date<b.date?1:-1});
+ for(var i=0;i<es.length;i++){var e=es[i];t+=e.sum||0;
+  var d=document.createElement("div");d.className="bk";
+  d.innerHTML='<div class="row"><b>'+esc(e.cat)+'</b><span>'+fmt(e.sum)+' ₽</span></div><div>'+e.date+(e.note?' · '+esc(e.note):'')+'</div>';
+  L.appendChild(d);}
+ if(!es.length)L.innerHTML='<p class="legend">Расходов пока нет.</p>';
+ document.getElementById("exp-total").textContent=fmt(t);}
+
+/* ---------- облако: токен ---------- */
+function extractToken(s){if(!s)return"";s=String(s).trim();
+ if(s.charAt(0)==="#"&&s.indexOf("access_token")<0)s=s.slice(1);
+ var m=s.match(/access_token[=:]\s*([A-Za-z0-9_\.\-]+)/);
+ if(m)return m[1];
+ if(/^y0_[A-Za-z0-9_\.\-]+$/.test(s))return s;
+ return s.replace(/^#+/,"");}
+function cloudMsg(txt,ok){var m=document.getElementById("msg-cloud");m.textContent=txt;m.className="msg "+(ok?"ok":"err");}
+function saveToken(){
+ var raw=document.getElementById("tok").value;var t=extractToken(raw);
+ if(!t||t.length<10){cloudMsg("Вставьте токен (можно всю адресную строку с access_token=...)",false);return;}
+ document.getElementById("tok").value=t;
+ cloudMsg("Проверяю токен…",true);
+ fetch("https://login.yandex.ru/info?format=json",{headers:{"Authorization":"OAuth "+t}})
+ .then(function(r){return r.json().then(function(j){return {st:r.status,j:j};});})
+ .then(function(res){
+  if(res.st===200&&res.j&&res.j.login){
+   try{localStorage.setItem(TOKKEY,t);}catch(e){}
+   cloudMsg("Токен работает (аккаунт: "+(res.j.real_name||res.j.login)+").",true);renderCloudState();
+  }else{cloudMsg("Диск не принял токен ("+res.st+"). Выпустите новый: «Разрешить» заново и вставьте свежую строку.",false);}
+ })
+ .catch(function(e){cloudMsg("Нет связи с Яндексом. Проверьте интернет: "+e,false);});}
+
+function tokHeader(){var t="";try{t=document.getElementById("tok").value;var e=extractToken(t);
+ if(!/^y0_/.test(e))e=localStorage.getItem(TOKKEY)||e;return e;}catch(x){return localStorage.getItem(TOKKEY)||"";}}
+function renderCloudState(){var t=tokHeader();
+ document.getElementById("cloud-state").innerHTML=t?'Токен сохранён: <b>'+esc(t.slice(0,8))+'…</b>':'Токен не сохранён.';}
+
+/* ---------- облако: выгрузка ---------- */
+function uploadNow(cb){
+ var t=tokHeader();
+ if(!t){cloudMsg("Сначала сохраните токен.",false);if(cb)cb(false);return;}
+ fetch("https://cloud-api.yandex.net/v1/disk/resources/upload?overwrite=true&path="+encodeURIComponent("app:/uchet_brony/data.json"),
+  {headers:{"Authorization":"OAuth "+t}})
+ .then(function(r){if(!r.ok)return r.text().then(function(x){throw new Error("HTTP "+r.st+" "+r.status+": "+x)});return r.json();})
+ .then(function(j){return fetch(j.href,{method:"PUT",body:JSON.stringify(data)});})
+ .then(function(r){if(r.ok){cloudMsg("Копия сохранена на Диск (Приложения → uchet_brony).",true);if(cb)cb(true);}
+  else return r.text().then(function(x){cloudMsg("Ошибка выгрузки: HTTP "+r.status+" "+x,false);if(cb)cb(false);});})
+ .catch(function(e){var s=String(e);
+  if(s.indexOf("403")>=0)cloudMsg("403: у токена нет прав. В приложении на oauth.yandex.ru отметьте «Доступ к папке приложения на Диске» и выпустите токен заново. ("+s+")",false);
+  else if(s.indexOf("401")>=0)cloudMsg("401: Диск не узнал токен. Выпустите новый и сохраните заново.",false);
+  else cloudMsg("Ошибка выгрузки: "+s,false);
+  if(cb)cb(false);});}
+function scheduleCloud(){if(cloudTimer)clearTimeout(cloudTimer);
+ cloudTimer=setTimeout(function(){if(tokHeader())uploadNow();},2500);}
+
+function restoreFromCloud(){
+ var t=tokHeader();
+ if(!t){cloudMsg("Сначала сохраните токен.",false);return;}
+ fetch("https://cloud-api.yandex.net/v1/disk/resources/download?path="+encodeURIComponent("app:/uchet_brony/data.json"),
+  {headers:{"Authorization":"OAuth "+t}})
+ .then(function(r){if(!r.ok)return r.text().then(function(x){throw new Error("HTTP "+r.status+": "+x)});return r.json();})
+ .then(function(j){return fetch(j.href);})
+ .then(function(r){return r.json();})
+ .then(function(d){if(d&&d.bookings){data=d;save();renderList();renderExp();renderCal();
+  cloudMsg("Данные восстановлены из облака.",true);}
+  else cloudMsg("На Диске нет корректной копии данных.",false);})
+ .catch(function(e){var s=String(e);
+  if(s.indexOf("401")>=0)cloudMsg("401: токен не принят. Выпустите новый.",false);
+  else if(s.indexOf("404")>=0)cloudMsg("На Диске ещё нет копии — сначала «Выгрузить сейчас».",false);
+  else cloudMsg("Ошибка восстановления: "+s,false);});}
+
+/* ---------- файлы ---------- */
+function downloadJSON(){var blob=new Blob([JSON.stringify(data,null,1)],{type:"application/json"});
+ var a=document.createElement("a");a.href=URL.createObjectURL(blob);
+ a.download="data-"+dstr(new Date())+".json";document.body.appendChild(a);a.click();a.remove();}
+function importJSON(inp){var f=inp.files[0];if(!f)return;var r=new FileReader();
+ r.onload=function(){try{var d=JSON.parse(r.result);if(d&&d.bookings){data=d;save();renderList();renderExp();renderCal();}
+  else alert("Файл не похож на копию базы.");}catch(e){alert("Не удалось прочитать файл.");}};
+ r.readAsText(f);inp.value="";}
+function importCSV(inp){var f=inp.files[0];if(!f)return;var r=new FileReader();
+ r.onload=function(){var lines=r.result.split(/\r?\n/).filter(function(x){return x.trim()});
+  if(lines.length<2){alert("Пустой файл.");return;}
+  var sep=lines[0].indexOf(";")>=0?";":",";
+  var h=lines[0].split(sep).map(function(x){return x.trim().toLowerCase()});
+  var ci=function(n){for(var i=0;i<h.length;i++)if(h[i].indexOf(n)>=0)return i;return -1;};
+  var added=0;
+  for(var i=1;i<lines.length;i++){var c=lines[i].split(sep).map(function(x){return x.trim().replace(/^"|"$/g,"")});
+   var di=ci("заезд"),do_=ci("выезд");
+   if(di<0||do_<0||!c[di]||!c[do_])continue;
+   if(overlaps(c[di],c[do_],null))continue;
+   data.bookings.push({id:Date.now()+i,dateIn:c[di],dateOut:c[do_],
+    guest:c[ci("гость")]||"",phone:c[ci("телефон")]||"",src:c[ci("источник")]||"Другое",
+    sum:Number((c[ci("сумма")]||"").replace(/[^0-9.,-]/g,"").replace(",","."))||0,
+    pre:Number((c[ci("предоплата")]||"").replace(/[^0-9.,-]/g,"").replace(",","."))||0,
+    note:c[ci("примечание")]||"",status:"confirmed"});added++;}
+  save();renderList();alert("Добавлено броней: "+added);};
+ r.readAsText(f,"utf-8");inp.value="";}
+
+/* ---------- прочее ---------- */
+function saveRooms(){var n=parseInt(document.getElementById("set-rooms").value)||1;
+ data.rooms=n;save();renderCal();cloudMsg2("Сохранено.");}
+function cloudMsg2(t){cloudMsg(t,true);}
+function clearAll(){if(!confirm("Удалить все брони и расходы? Это нельзя отменить."))return;
+ data={bookings:[],expenses:[],rooms:data.rooms||1};save();renderList();renderExp();renderCal();}
+function backup(){try{var b=JSON.parse(localStorage.getItem("uchet_brony_backup")||"[]");b.push({t:Date.now(),d:data});
+ if(b.length>5)b=b.slice(-5);localStorage.setItem("uchet_brony_backup",JSON.stringify(b));}catch(e){}}
+
+load();renderList();renderExp();renderCal();renderCloudState();
+document.getElementById("set-rooms").value=data.rooms||1;
+setInterval(backup,60000);
+</script>
+</body>
+</html>
